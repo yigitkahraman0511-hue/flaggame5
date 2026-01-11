@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <title>Bayrak Yarışı Simülasyonu</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+    <style>
+        body { margin: 0; background: #121212; overflow: hidden; font-family: 'Segoe UI', sans-serif; }
+        #winner-ui { 
+            position: absolute; bottom: 20px; width: 100%; text-align: center; 
+            color: white; font-size: 24px; text-transform: uppercase; letter-spacing: 2px;
+        }
+    </style>
+</head>
+<body>
+
+<div id="winner-ui">Yarış Başladı...</div>
+
+<script>
+const { Engine, Render, Runner, Bodies, Composite, Body, Events } = Matter;
+
+const engine = Engine.create();
+const world = engine.world;
+engine.gravity.y = 1.0; // Standart dünya yerçekimi
+
+const render = Render.create({
+    element: document.body,
+    engine: engine,
+    options: {
+        width: window.innerWidth,
+        height: window.innerHeight,
+        wireframes: false,
+        background: '#1a1a2e'
+    }
+});
+
+Render.run(render);
+Runner.run(Runner.create(), engine);
+
+// --- AYARLAR ---
+const centerX = window.innerWidth / 2;
+const centerY = window.innerHeight / 2;
+const cageRadius = 220;
+
+// Ülke isimleri ve kodları
+const countryData = [
+    {n: 'Türkiye', c: 'tr'}, {n: 'Almanya', c: 'de'}, {n: 'Fransa', c: 'fr'},
+    {n: 'İngiltere', c: 'gb'}, {n: 'Japonya', c: 'jp'}, {n: 'Brezilya', c: 'br'},
+    {n: 'Arjantin', c: 'ar'}, {n: 'Hollanda', c: 'nl'}, {n: 'İspanya', c: 'es'}
+];
+
+// --- DÖNEN KAFES (Halkalar) ---
+const segments = 35;
+const gapIndex = [0, 1, 2]; // 3 parçalık boşluk
+const cageParts = [];
+
+for (let i = 0; i < segments; i++) {
+    if (gapIndex.includes(i)) continue;
+
+    const angle = (i / segments) * Math.PI * 2;
+    const x = centerX + Math.cos(angle) * cageRadius;
+    const y = centerY + Math.sin(angle) * cageRadius;
+
+    const part = Bodies.rectangle(x, y, 45, 12, {
+        isStatic: true,
+        angle: angle + Math.PI / 2,
+        render: { fillStyle: '#f1c40f' }
+    });
+    cageParts.push(part);
+}
+Composite.add(world, cageParts);
+
+// --- BAYRAKLARI EKLE ---
+countryData.forEach((country, index) => {
+    const flag = Bodies.rectangle(centerX + (index*2), centerY + (index*2), 40, 25, {
+        restitution: 0.1, // ÇOK HAFİF SEKME (Plastik hissi)
+        friction: 0.05,   // Kayganlık
+        frictionAir: 0.02, // Hava direnci (Daha ağır düşüş)
+        label: country.n, // Ülke adını etikete yazdık
+        render: {
+            sprite: {
+                texture: `https://flagcdn.com/w80/${country.c}.png`,
+                xScale: 0.5, yScale: 0.5
+            }
+        }
+    });
+    Composite.add(world, flag);
+});
+
+// --- TAKİP VE KAZANAN ---
+Events.on(engine, 'afterUpdate', () => {
+    const rotationSpeed = 0.015;
+    
+    // Kafesi Döndür
+    cageParts.forEach(part => {
+        const currentAngle = Math.atan2(part.position.y - centerY, part.position.x - centerX);
+        const nextAngle = currentAngle + rotationSpeed;
+        const nextX = centerX + Math.cos(nextAngle) * cageRadius;
+        const nextY = centerY + Math.sin(nextAngle) * cageRadius;
+        Body.setPosition(part, { x: nextX, y: nextY });
+        Body.setAngle(part, nextAngle + Math.PI / 2);
+    });
+
+    // Dışarı çıkanı kontrol et
+    Composite.allBodies(world).forEach(body => {
+        if (!body.isStatic && (body.position.y > centerY + cageRadius + 50 || body.position.x > centerX + cageRadius + 50 || body.position.x < centerX - cageRadius - 50)) {
+            document.getElementById('winner-ui').innerText = "Son Çıkan: " + body.label;
+        }
+    });
+});
+</script>
+</body>
+</html>
+
